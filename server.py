@@ -550,7 +550,6 @@ def _motor_interpretation(row: dict) -> str:
     return " ".join(bits)
 
 
-@server.tool()
 def list_deployed_services() -> dict:
     """List models and services already in production, with the public URL of each deployment.
 
@@ -577,7 +576,6 @@ def list_deployed_services() -> dict:
     }
 
 
-@server.tool()
 def probe_service_health() -> dict:
     """Check production health of the deployed services.
 
@@ -615,7 +613,6 @@ def probe_service_health() -> dict:
     }
 
 
-@server.tool()
 def predict_axle_fracture(mean_hv10: float) -> dict:
     """Run inference with the hardness-only axle model and return ductile % and brittle %.
 
@@ -649,7 +646,6 @@ def predict_axle_fracture(mean_hv10: float) -> dict:
     }
 
 
-@server.tool()
 def search_standards(query: str, top_k: int = 4) -> dict:
     """Retrieve standards text for a materials question from the production API.
 
@@ -697,7 +693,6 @@ def search_standards(query: str, top_k: int = 4) -> dict:
     }
 
 
-@server.tool()
 def classify_sem(image_path: str) -> dict:
     """Run SEM U-Net inference on a local fracture image when the ONNX weights are available.
 
@@ -753,7 +748,6 @@ def classify_sem(image_path: str) -> dict:
     }
 
 
-@server.tool()
 def assess_motor_session(profile_id: int | None = None) -> dict:
     """Evaluate a recorded plant motor session for winding temperature and shaft load.
 
@@ -787,7 +781,6 @@ def assess_motor_session(profile_id: int | None = None) -> dict:
     return {"ok": True, "source": "data/motor/profile_summaries.csv", **record}
 
 
-@server.tool()
 def query_knowledge_graph(query: str, max_edges: int = 10) -> dict:
     """Query the knowledge graph the case-desk agent uses at inference time.
 
@@ -808,7 +801,6 @@ def query_knowledge_graph(query: str, max_edges: int = 10) -> dict:
     return result
 
 
-@server.tool()
 def critic(
     claim: str = "",
     axle_brittle_pct: float | None = None,
@@ -864,7 +856,6 @@ def critic(
     }
 
 
-@server.tool()
 def describe_n8n_workflow() -> dict:
     """Describe the deployed n8n plant workflow without executing it.
 
@@ -896,6 +887,100 @@ def describe_n8n_workflow() -> dict:
             "The public URL is the canvas. This tool does not execute the workflow."
         ),
     }
+
+
+_TOOL_NAMES = (
+    "list_deployed_services",
+    "probe_service_health",
+    "predict_axle_fracture",
+    "search_standards",
+    "classify_sem",
+    "assess_motor_session",
+    "query_knowledge_graph",
+    "critic",
+    "describe_n8n_workflow",
+)
+_IMPL = {name: globals()[name] for name in _TOOL_NAMES}
+_DOCS = {name: fn.__doc__ for name, fn in _IMPL.items()}
+
+from agent.graph import build_materials_graph  # noqa: E402
+
+MATERIALS_GRAPH, _DIRECT_TOOLS, _GRAPH_NODES = build_materials_graph(_IMPL, _standard_findings)
+
+
+def _run_forced(node: str, args: dict) -> dict:
+    state = MATERIALS_GRAPH.invoke(
+        {
+            "question": "",
+            "forced": node,
+            "args": args,
+            "image_path": args.get("image_path"),
+            "profile_id": args.get("profile_id"),
+        }
+    )
+    return state["results"][node]
+
+
+def list_deployed_services() -> dict:
+    return _DIRECT_TOOLS["list_deployed_services"].invoke({})
+
+
+def probe_service_health() -> dict:
+    return _DIRECT_TOOLS["probe_service_health"].invoke({})
+
+
+def predict_axle_fracture(mean_hv10: float) -> dict:
+    return _run_forced("predict", {"mean_hv10": mean_hv10})
+
+
+def search_standards(query: str, top_k: int = 4) -> dict:
+    return _run_forced("standards", {"query": query, "top_k": top_k})
+
+
+def classify_sem(image_path: str) -> dict:
+    return _run_forced("sem", {"image_path": image_path})
+
+
+def assess_motor_session(profile_id: int | None = None) -> dict:
+    return _run_forced("motor", {"profile_id": profile_id})
+
+
+def query_knowledge_graph(query: str, max_edges: int = 10) -> dict:
+    return _run_forced("graph", {"query": query, "max_edges": max_edges})
+
+
+def critic(
+    claim: str = "",
+    axle_brittle_pct: float | None = None,
+    sem_brittle_pct: float | None = None,
+) -> dict:
+    return _run_forced(
+        "critic",
+        {
+            "claim": claim,
+            "axle_brittle_pct": axle_brittle_pct,
+            "sem_brittle_pct": sem_brittle_pct,
+        },
+    )
+
+
+def describe_n8n_workflow() -> dict:
+    return _DIRECT_TOOLS["describe_n8n_workflow"].invoke({})
+
+
+for _public_name, _public_fn in (
+    ("list_deployed_services", list_deployed_services),
+    ("probe_service_health", probe_service_health),
+    ("predict_axle_fracture", predict_axle_fracture),
+    ("search_standards", search_standards),
+    ("classify_sem", classify_sem),
+    ("assess_motor_session", assess_motor_session),
+    ("query_knowledge_graph", query_knowledge_graph),
+    ("critic", critic),
+    ("describe_n8n_workflow", describe_n8n_workflow),
+):
+    _public_fn.__doc__ = _DOCS[_public_name]
+    server.tool()(_public_fn)
 
 
 def main() -> None:

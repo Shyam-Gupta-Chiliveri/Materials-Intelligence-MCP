@@ -8,6 +8,10 @@ The tools are the operations those deployments already support: service inventor
 
 Grafana results are Synthetic Monitoring HTTP checks. This server does not report virtual-machine CPU or Kubernetes pod counts, and it does not execute n8n. No API keys belong in the repository. Standards retrieval uses the key already configured on the Space. A Grafana token, if you have one, is read from `~/.config/materials-grafana-cloud.token` and is never written into tool output. `GROQ_API_KEY` is not required here.
 
+## Orchestration
+
+LangGraph on LangChain. The specialists are the same.
+
 ## Science
 
 `predict_axle_fracture` uses the hardness-only model, the same coefficients as the case desk. These values are the constants in `server.py`:
